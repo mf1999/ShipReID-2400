@@ -186,7 +186,7 @@ class build_transformer(nn.Module):
     def generate_top_left_coords(self, device='cuda'):
         cols = torch.arange(0, self.w_resolution, self.part_w)
         rows = torch.arange(0, self.h_resolution, self.part_h)
-        grid_rows, grid_cols = torch.meshgrid(rows, cols)
+        grid_rows, grid_cols = torch.meshgrid(rows, cols, indexing='ij')
         coords = torch.stack((grid_rows.flatten(), grid_cols.flatten()), dim=-1).to(device)
         return coords                
 

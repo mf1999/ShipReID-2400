@@ -13,7 +13,7 @@ import torch.distributed as dist
 from .occ_duke import OCC_DukeMTMCreID
 from .vehicleid import VehicleID
 from .veri import VeRi
-from .ship import ShipReID2400, VesselReID, VesselReIDSmoke
+from .ship import ShipReID2400, VesselReID, VesselReIDSmoke, SibenikVesselReID
 
 __factory = {
     'market1501': Market1501,
@@ -25,6 +25,7 @@ __factory = {
     'ShipReID2400': ShipReID2400,
     'VesselReID': VesselReID,
     'VesselReIDSmoke': VesselReIDSmoke,
+    'SibenikVesselReID': SibenikVesselReID,
 
 }
 

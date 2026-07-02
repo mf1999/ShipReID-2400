@@ -139,3 +139,12 @@ class VesselReID(ShipReID2400):
 class VesselReIDSmoke(VesselReID):
     """10-vessel smoke-test subset of VesselReID."""
     dataset_dir = 'VesselReID-smoke'
+
+
+class SibenikVesselReID(VesselReID):
+    """Šibenik harbour vessel ReID dataset built by
+    scripts/data_prep/build_sibenik_vessel_reid.py. Same four-folder layout as
+    VesselReID; camid is the recording session index (1-5). Set
+    DATASETS.NAMES = ('SibenikVesselReID') and DATASETS.ROOT_DIR to the parent
+    of the SibenikVesselReID/ directory (the repo root)."""
+    dataset_dir = 'SibenikVesselReID'
