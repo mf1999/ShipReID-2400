@@ -146,5 +146,6 @@ class SibenikVesselReID(VesselReID):
     scripts/data_prep/build_sibenik_vessel_reid.py. Same four-folder layout as
     VesselReID; camid is the recording session index (1-5). Set
     DATASETS.NAMES = ('SibenikVesselReID') and DATASETS.ROOT_DIR to the parent
-    of the SibenikVesselReID/ directory (the repo root)."""
+    of the SibenikVesselReID/ directory (on the external disk, e.g.
+    /media/matej/smartblue)."""
     dataset_dir = 'SibenikVesselReID'
