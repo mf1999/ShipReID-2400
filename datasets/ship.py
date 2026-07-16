@@ -147,5 +147,71 @@ class SibenikVesselReID(VesselReID):
     VesselReID; camid is the recording session index (1-5). Set
     DATASETS.NAMES = ('SibenikVesselReID') and DATASETS.ROOT_DIR to the parent
     of the SibenikVesselReID/ directory (on the external disk, e.g.
-    /media/matej/smartblue)."""
+    /media/matej/smartblue).
+
+    Single-camera caveat / eval protocol
+    ------------------------------------
+    Each identity is a (session, clip, track) tuple, so every identity lives in
+    exactly one camera/session. utils/metrics.py::eval_func discards, for each
+    query, every gallery crop sharing the query's (pid, camid) -- intended to
+    force cross-camera matching. On single-camera data that discards *every*
+    true match for *every* query, leaving num_valid_q == 0 and tripping the
+    assert "all query identities do not appear in gallery" at the first
+    EVAL_PERIOD. Mirrors the fix in CLIP-ReID/datasets/sibenik.py: give query
+    (val_query, test_query) and gallery disjoint camids (query -> 0,
+    gallery -> 1) so the same-camera removal never fires. Train keeps its real
+    session camid (unused unless SIE_CAMERA is on -- which must stay OFF here,
+    see configs/ship/vit_sibenik.yml).
+    """
     dataset_dir = 'SibenikVesselReID'
+
+    def __init__(self, root='', dataset_dir=None, verbose=True, pid_begin=0, **kwargs):
+        # Bypass VesselReID.__init__/ShipReID2400.__init__ (no camid-override
+        # support) to assign disjoint query/gallery camids -- see class docstring.
+        BaseImageDataset.__init__(self)
+        self.dataset_dir = osp.join(root, self.__class__.dataset_dir)
+        self.train_dir = osp.join(self.dataset_dir, 'bounding_box_train')
+        self.val_query_dir = osp.join(self.dataset_dir, 'val_query')
+        self.test_query_dir = osp.join(self.dataset_dir, 'test_query')
+        self.gallery_dir = osp.join(self.dataset_dir, 'bounding_box_test')
+
+        self._check_before_run()
+        self.pid_begin = pid_begin
+        train = self._process_dir(self.train_dir, relabel=True)
+        test_query = self._process_dir(self.test_query_dir, relabel=False, cam_override=0)
+        val_query = self._process_dir(self.val_query_dir, relabel=False, cam_override=0)
+        gallery = self._process_dir(self.gallery_dir, relabel=False, cam_override=1)
+
+        if verbose:
+            print("=> SibenikVesselReID loaded")
+            self.print_dataset_statistics(train, test_query, val_query, gallery)
+
+        self.train = train
+        self.test_query = test_query
+        self.val_query = val_query
+        self.gallery = gallery
+
+        self.num_train_pids, self.num_train_imgs, self.num_train_cams, self.num_train_vids = self.get_imagedata_info(self.train)
+        self.num_test_query_pids, self.num_test_query_imgs, self.num_test_query_cams, self.num_test_query_vids = self.get_imagedata_info(self.test_query)
+        self.num_val_query_pids, self.num_val_query_imgs, self.num_val_query_cams, self.num_val_query_vids = self.get_imagedata_info(self.val_query)
+        self.num_gallery_pids, self.num_gallery_imgs, self.num_gallery_cams, self.num_gallery_vids = self.get_imagedata_info(self.gallery)
+
+    def _process_dir(self, dir_path, relabel=False, cam_override=None):
+        img_paths = glob.glob(osp.join(dir_path, '*.jpg'))
+        pattern = re.compile(r'([-\d]+)_c(\d+)')
+
+        pid_container = set()
+        for img_path in sorted(img_paths):
+            pid, _ = map(int, pattern.search(img_path).groups())
+            pid_container.add(pid)
+        pid2label = {pid: label for label, pid in enumerate(pid_container)}
+        dataset = []
+        for img_path in sorted(img_paths):
+            pid, camid = map(int, pattern.search(img_path).groups())
+            if relabel:
+                pid = pid2label[pid]
+            camid -= 1  # index starts from 0
+            if cam_override is not None:
+                camid = cam_override  # disjoint query/gallery camids (see class docstring)
+            dataset.append((img_path, self.pid_begin + pid, camid, 0))
+        return dataset
