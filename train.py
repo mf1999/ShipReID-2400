@@ -31,6 +31,10 @@ if __name__ == '__main__':
     parser.add_argument("opts", help="Modify config options using the command-line", default=None,
                         nargs=argparse.REMAINDER)
     parser.add_argument("--local_rank", default=0, type=int)
+    parser.add_argument("--resume-weights", dest="resume_weights", default="", type=str,
+                        help="Path to a checkpoint (e.g. ViT-B-16_<epoch>.pth) to resume training from.")
+    parser.add_argument("--start-epoch", dest="start_epoch", default=1, type=int,
+                        help="Epoch to resume from (use together with --resume-weights).")
     args = parser.parse_args()
 
     if args.config_file != "":
@@ -47,7 +51,7 @@ if __name__ == '__main__':
     if output_dir and not os.path.exists(output_dir):
         os.makedirs(output_dir)
 
-    logger = setup_logger("transreid", output_dir, if_train=True)
+    logger = setup_logger("transreid", output_dir, if_train=True, resume=bool(args.resume_weights))
     logger.info("Saving model in the path :{}".format(cfg.OUTPUT_DIR))
     logger.info(args)
 
@@ -65,6 +69,16 @@ if __name__ == '__main__':
     train_loader, train_loader_normal, val_loader, test_loader, num_val_query, num_test_query, num_classes, camera_num, view_num = make_dataloader(cfg)
 
     model = make_model(cfg, num_class=num_classes, camera_num=camera_num, view_num = view_num)
+
+    # --- Resume support ---------------------------------------------------
+    start_epoch = 1
+    if args.resume_weights:
+        logger.info("Loading weights for resume from: {}".format(args.resume_weights))
+        state_dict = torch.load(args.resume_weights, map_location='cpu')
+        model.load_state_dict(state_dict, strict=True)
+        start_epoch = args.start_epoch
+        logger.info("Resuming training from epoch {}.".format(start_epoch))
+    # ----------------------------------------------------------------------
 
     loss_func, center_criterion = make_loss(cfg, num_classes=num_classes)
 
@@ -84,5 +98,6 @@ if __name__ == '__main__':
         optimizer_center,
         scheduler,
         loss_func,
-        num_val_query, num_test_query, args.local_rank
+        num_val_query, num_test_query, args.local_rank,
+        start_epoch=start_epoch
     )

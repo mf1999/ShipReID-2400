@@ -2,7 +2,7 @@ import logging
 import os
 import sys
 import os.path as osp
-def setup_logger(name, save_dir, if_train):
+def setup_logger(name, save_dir, if_train, resume=False):
     logger = logging.getLogger(name)
     logger.setLevel(logging.DEBUG)
 
@@ -16,11 +16,15 @@ def setup_logger(name, save_dir, if_train):
         if not osp.exists(save_dir):
             os.makedirs(save_dir)
         if if_train:
-            fh = logging.FileHandler(os.path.join(save_dir, "train_log.txt"), mode='w')
+            # Append when resuming so the pre-crash log survives; a fresh run
+            # still truncates, keeping train_log.txt scoped to one run.
+            fh = logging.FileHandler(os.path.join(save_dir, "train_log.txt"), mode='a' if resume else 'w')
         else:
             fh = logging.FileHandler(os.path.join(save_dir, "test_log.txt"), mode='w')
         fh.setLevel(logging.DEBUG)
         fh.setFormatter(formatter)
         logger.addHandler(fh)
+        if resume:
+            fh.stream.write("\n" + "=" * 80 + "\n")
 
     return logger

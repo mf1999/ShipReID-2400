@@ -22,7 +22,7 @@ def do_train(cfg,
              optimizer_center,
              scheduler,
              loss_fn,
-             num_val_query, num_test_query, local_rank):
+             num_val_query, num_test_query, local_rank, start_epoch=1):
     writer = SummaryWriter(cfg.OUTPUT_DIR)
 
     log_period = cfg.SOLVER.LOG_PERIOD
@@ -62,7 +62,16 @@ def do_train(cfg,
     all_start_time = time.monotonic()
     logger.info("model: {}".format(model))
 
-    for epoch in range(1, epochs + 1):
+    # Resume support: fast-forward the LR schedule so that epoch `start_epoch`
+    # sees the same LR it would have under an uninterrupted run. scheduler is
+    # only ever advanced via scheduler.step() at the bottom of each epoch, and
+    # get_lr() depends only on last_epoch, so advancing (start_epoch - 1) steps
+    # here makes the resumed schedule byte-identical to an uninterrupted run.
+    # No-op when start_epoch == 1.
+    for _ in range(start_epoch - 1):
+        scheduler.step()
+
+    for epoch in range(start_epoch, epochs + 1):
         start_time = time.time()
         loss_meter.reset()
         token_contrast_meter.reset()
