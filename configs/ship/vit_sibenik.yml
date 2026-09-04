@@ -9,10 +9,10 @@ MODEL:
   PART_ID_LOSS_WEIGHT : 0.5
   TRIPLET_LOSS_WEIGHT : 1.0
   PART_TRIPLET_LOSS_WEIGHT : 1.0
-  # SIE_CAMERA left OFF (default False) -- SibenikVesselReID's camid is the
-  # recording-session index (1-5) and every identity is effectively single-camera
-  # (pid = session/clip/track), so a camera embedding would leak identity. Mirrors
-  # the same rationale documented in CLIP-ReID/configs/vessel/vit_clipreid.yml.
+  # SIE_CAMERA left OFF (default False) -- SibenikVesselReID's camid is
+  # the recording-session index (1-5) and every identity is effectively
+  # single-camera (pid = session/clip/track, or a merged group of those), so a
+  # camera embedding would leak identity.
   # SIE_CAMERA: True
   # SIE_COE : 1.0
 
@@ -31,15 +31,10 @@ DATALOADER:
   NUM_WORKERS: 8
 
 SOLVER:
-  # ShipReID-2400's model is a DUAL global+part ViT-B-16 (two full transformer
-  # towers), much heavier than CLIP-ReID's single encoder. Measured on this 6 GB
-  # 3060 laptop GPU: batch>=8 OOMs standalone (fixed model+AMP-Adam-optimizer
-  # footprint alone is ~5 GB, leaving almost no room for activations); only
-  # batch 4 (2 ids x 2 instances -- the minimum viable for triplet mining) fits,
-  # confirmed stable for 500+ iterations. vit_base.yml's IMS_PER_BATCH 6 was
-  # ALSO never a multiple of its NUM_INSTANCE 4 (RandomIdentitySampler
-  # floor-divides -> 1 identity/batch -> triplet loss has no negatives to mine
-  # -> crashes), so it was untested/broken as shipped regardless of GPU size.
+  # Hardware ceiling, not a tuned choice (RTX 3060 Laptop, 6 GB): this model is
+  # a dual global+part ViT-B-16 (two full transformer towers), and batch>=8 OOMs
+  # regardless of dataset size -- only batch 4 (2 ids x 2 instances, the minimum
+  # viable for triplet mining) fits.
   IMS_PER_BATCH: 4
   OPTIMIZER_NAME: "Adam"
   BASE_LR: 0.0000275
@@ -49,9 +44,10 @@ SOLVER:
   WEIGHT_DECAY:  0.0001
   WEIGHT_DECAY_BIAS: 0.0001
   LARGE_FC_LR: False
-  # Measured 0.219 s/iter, 8903 iters/epoch -> ~32.4 min/epoch. 30 epochs is
-  # ~16.2h training + ~15min eval/checkpoint overhead, safely under the 18h
-  # budget (CLIP-ReID's Sibenik run also converged at 30 epochs).
+  # Actual scale of the 2026-09-04 run: 1,241 train identities / 30,290 train
+  # crops -> 7,289 iters/epoch @ ~28 min/epoch, 30 epochs in ~17.8 h.
+  # CHECKPOINT_PERIOD/EVAL_PERIOD 5 keep a long run checkable while it runs;
+  # only the final checkpoint is kept afterwards (see SibenikReID/README.md).
   MAX_EPOCHS: 30
   CHECKPOINT_PERIOD: 5
   LOG_PERIOD: 50
@@ -71,11 +67,13 @@ TEST:
 
 DATASETS:
   NAMES: ('SibenikVesselReID')
-  # Parent of the SibenikVesselReID/ directory (built by
-  # scripts/data_prep/build_sibenik_vessel_reid.py; 1,564 train / 256 val / 272
-  # test identities per SibenikVesselReID/manifest.csv).
-  ROOT_DIR: ('/home/matej/github/AnalizaDinamicnihScena')
-OUTPUT_DIR: '/home/matej/github/AnalizaDinamicnihScena/reid_output/shipreid_sibenik_vit_base'
+  # SibenikReID/ in the AnalizaDinamicnihScena repo; the dataset itself is its
+  # dataset/ subdir. Built by SibenikReID/scripts/run_full_pipeline.sh, which
+  # chains build_dataset.py --purity balanced, build_test_split.py (TEST from
+  # MOT GT) and dedup_identities.py (within-clip merge pass). See
+  # SibenikReID/README.md.
+  ROOT_DIR: ('/home/matej/github/AnalizaDinamicnihScena/SibenikReID')
+OUTPUT_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/model'
 
 # Run from inside ShipReID-2400/:
 # python train.py --config_file configs/ship/vit_sibenik.yml

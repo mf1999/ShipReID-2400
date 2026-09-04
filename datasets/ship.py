@@ -143,11 +143,12 @@ class VesselReIDSmoke(VesselReID):
 
 class SibenikVesselReID(VesselReID):
     """Šibenik harbour vessel ReID dataset built by
-    scripts/data_prep/build_sibenik_vessel_reid.py. Same four-folder layout as
+    SibenikReID/scripts/build_dataset.py. Same four-folder layout as
     VesselReID; camid is the recording session index (1-5). Set
-    DATASETS.NAMES = ('SibenikVesselReID') and DATASETS.ROOT_DIR to the parent
-    of the SibenikVesselReID/ directory (on the external disk, e.g.
-    /media/matej/smartblue).
+    DATASETS.NAMES = ('SibenikVesselReID') and DATASETS.ROOT_DIR to the
+    SibenikReID/ directory in the AnalizaDinamicnihScena repo -- the dataset
+    itself is SibenikReID/dataset/, and everything that produced it (scripts,
+    logs, model, caches, README) sits beside it.
 
     Single-camera caveat / eval protocol
     ------------------------------------
@@ -163,7 +164,7 @@ class SibenikVesselReID(VesselReID):
     session camid (unused unless SIE_CAMERA is on -- which must stay OFF here,
     see configs/ship/vit_sibenik.yml).
     """
-    dataset_dir = 'SibenikVesselReID'
+    dataset_dir = 'dataset'
 
     def __init__(self, root='', dataset_dir=None, verbose=True, pid_begin=0, **kwargs):
         # Bypass VesselReID.__init__/ShipReID2400.__init__ (no camid-override
