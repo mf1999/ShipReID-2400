@@ -73,6 +73,40 @@ _C.MODEL.SIE_VIEW = False
 # -----------------------------------------------------------------------------
 # INPUT
 # -----------------------------------------------------------------------------
+# Ported from CLIP-ReID (v4.18 F1F3p8 recipe, ShipReID-2400 run of 2026-11-08). Default off.
+# Clip-aware proxies (F3 of the v4.10 run; train_clipreid.py only). Port of CAP, Wang et al.,
+# AAAI 2021 (loss/clip_proxy.py). The clip is the camera, the train identity is the cluster,
+# a proxy is one (identity, clip) pair. Off by default: WEIGHT 0 builds no memory and makes no
+# extra pass. The clip table is also needed by DATALOADER.SAME_CLIP_NEG.
+_C.MODEL.CLIP_PROXY = CN()
+# Weight of (intra loss + INTER_WEIGHT * inter loss) in the stage-2 loss (0 = off)
+_C.MODEL.CLIP_PROXY.WEIGHT = 0.0
+# CSV with the columns key (file name stem), session, clip (SibenikReID/cache/shortcut_train/crop_meta.csv)
+_C.MODEL.CLIP_PROXY.CLIP_TABLE = ''
+# Temperature (CAP inv_beta, train_cap.py line 317)
+_C.MODEL.CLIP_PROXY.TEMP = 0.07
+# Weight of the old memory entry in the momentum update (CAP inv_alpha, train_cap.py line 318)
+_C.MODEL.CLIP_PROXY.MOMENTUM = 0.2
+# Weight of the inter-clip loss (CAP lambda, CamAwareMemory.py line 113)
+_C.MODEL.CLIP_PROXY.INTER_WEIGHT = 0.5
+# Hard negative proxies of the inter-clip loss (CAP bg_knn)
+_C.MODEL.CLIP_PROXY.HARD_NEG = 50
+# First stage-2 epoch (1-based) with the inter-clip loss (CAP crosscam_epoch 5, 0-based)
+_C.MODEL.CLIP_PROXY.INTER_START_EPOCH = 6
+# The memory is rebuilt from the model at the start of stage 2 and then every REINIT_PERIOD epochs
+_C.MODEL.CLIP_PROXY.REINIT_PERIOD = 10
+# Memory feature: 'test' = normalized cat(pre-BN 768, projected 512), the retrieval feature | 'proj' = the 512-d part
+_C.MODEL.CLIP_PROXY.FEATURE = 'test'
+
+
+# Consistency loss between a clean view and a background-swapped view (v4.11 run; train_clipreid.py
+# only; port of the Jensen-Shannon loss of AugMix, loss/bg_consist.py). Off by default: WEIGHT 0
+# makes no second view, no extra forward pass, and the loader returns the old tuple.
+# With WEIGHT > 0 the swap runs in view 2 only (probability 1, the kinds of INPUT.BG_SWAP).
+# Set INPUT.BG_SWAP.PROB 0, so that view 1 stays clean. The task losses use view 1 only.
+_C.MODEL.BG_CONSIST = CN()
+_C.MODEL.BG_CONSIST.WEIGHT = 0.0   # AugMix: 12
+
 _C.INPUT = CN()
 # Size of the image during training
 _C.INPUT.SIZE_TRAIN = [384, 128]
@@ -88,6 +122,49 @@ _C.INPUT.PIXEL_MEAN = [0.485, 0.456, 0.406]
 _C.INPUT.PIXEL_STD = [0.229, 0.224, 0.225]
 # Value of padding size
 _C.INPUT.PADDING = 10
+
+
+# F1 background swap (v4.10, train_clipreid.py stage 2 only; datasets/bg_swap.py). PROB 0 = off:
+# no object is created and no random number is drawn.
+_C.INPUT.BG_SWAP = CN()
+_C.INPUT.BG_SWAP.PROB = 0.0                 # Tian et al. 2018 p; 0.5 in the F1 arm
+_C.INPUT.BG_SWAP.KINDS = ['plate', 'plate_photo', 'gauss', 'tile', 'hist', 'adv']
+_C.INPUT.BG_SWAP.KIND_WEIGHTS = [0.25, 0.35, 0.10, 0.10, 0.05, 0.15]
+_C.INPUT.BG_SWAP.MAX_EXACT_SHARE = 0.333    # circularity guard: weight of kind plate, and measured share
+_C.INPUT.BG_SWAP.FEATHER_SIGMA = 1.0
+_C.INPUT.BG_SWAP.MAX_UNSEEN = 0.10          # donor rule: never-seen plate share at the box
+_C.INPUT.BG_SWAP.PHOTO_PROB = 0.5           # for each photometric change, kind plate_photo
+_C.INPUT.BG_SWAP.GAMMA = [0.70, 1.30]
+_C.INPUT.BG_SWAP.WB_R = [0.85, 1.15]
+_C.INPUT.BG_SWAP.WB_G = [0.92, 1.08]
+_C.INPUT.BG_SWAP.HAZE_ALPHA = [0.0, 0.30]
+_C.INPUT.BG_SWAP.HAZE_GRAY = [200, 230]
+_C.INPUT.BG_SWAP.HUE_DEG = 15.0
+_C.INPUT.BG_SWAP.SAT = [0.6, 1.6]
+_C.INPUT.BG_SWAP.CONTRAST = [0.6, 1.4]
+_C.INPUT.BG_SWAP.FG_FLIP_PROB = 0.5         # flip of the vessel and its mask, independent of the background
+_C.INPUT.BG_SWAP.FG_LIGHT_PROB = 0.5
+_C.INPUT.BG_SWAP.FG_GAIN = [0.80, 1.25]
+_C.INPUT.BG_SWAP.FG_TEMP = [0.90, 1.10]
+_C.INPUT.BG_SWAP.ADV_CANDIDATES = 32        # read by SibenikReID/scripts/fix410_f1hook.py
+_C.INPUT.BG_SWAP.ADV_KEEP = 4
+_C.INPUT.BG_SWAP.ADV_SCORE = 'own'          # 'own' (lowest cosine to own centroid) | 'other' (highest to another)
+_C.INPUT.BG_SWAP.ADV_CLEAN = 4              # clean crops of each identity for its centroid
+_C.INPUT.BG_SWAP.CROP_META = ''             # SibenikReID/cache/shortcut_train/crop_meta.csv
+_C.INPUT.BG_SWAP.PLATES_NPY_DIR = ''        # SibenikReID/cache/shortcut_train/plates_npy (+ donors.json)
+_C.INPUT.BG_SWAP.MASKS_DIR = ''             # SibenikReID/cache/shortcut_train/masks
+_C.INPUT.BG_SWAP.MASK_GATE = ''             # mask_gate_train.csv (columns key, mask_ok); '' = every mask file is valid
+_C.INPUT.BG_SWAP.ADV_DIR = ''               # '' = <OUTPUT_DIR>/bg_adv
+_C.INPUT.BG_SWAP.STATS_DIR = ''             # '' = <OUTPUT_DIR>/bg_swap_stats
+_C.INPUT.BG_SWAP.CLASSES = ''               # classes_v4_8.csv, for the swap rate by vessel type
+_C.INPUT.BG_SWAP.ALLOW_PARTIAL = False      # True = donors.json may be incomplete (tests only)
+# v4.11 run: swap-probability curriculum. '' = off, the constant PROB for every epoch.
+# 'linear' = PROB up to epoch PROB_EPOCHS[0], then a linear fall to PROB_END at epoch PROB_EPOCHS[1]
+# (1-based), then PROB_END. The processor sets the probability on the dataset object in the main
+# process before each epoch. The loader has no persistent workers, so each epoch forks new workers.
+_C.INPUT.BG_SWAP.PROB_SCHEDULE = ''
+_C.INPUT.BG_SWAP.PROB_END = 0.0
+_C.INPUT.BG_SWAP.PROB_EPOCHS = [10, 50]
 
 # -----------------------------------------------------------------------------
 # Dataset
@@ -109,6 +186,12 @@ _C.DATALOADER.NUM_WORKERS = 8
 _C.DATALOADER.SAMPLER = 'softmax'
 # Number of instance for one batch
 _C.DATALOADER.NUM_INSTANCE = 16
+# Same-clip sampler (F3 recipe, ported from CLIP-ReID; needs MODEL.CLIP_PROXY.CLIP_TABLE)
+_C.DATALOADER.SAME_CLIP_NEG = False
+# Clips with two identities each in a pair batch (the other identities are random)
+_C.DATALOADER.SAME_CLIP_PAIRS = 2
+# A pair batch every N batches (1 = every batch, the CLIP-ReID rule; 2 for batch 4 = 2 ids x 2)
+_C.DATALOADER.SAME_CLIP_EVERY = 1
 
 # ---------------------------------------------------------------------------- #
 # Solver
@@ -166,6 +249,9 @@ _C.SOLVER.CHECKPOINT_PERIOD = 10
 _C.SOLVER.LOG_PERIOD = 100
 # epoch number of validation
 _C.SOLVER.EVAL_PERIOD = 10
+# '<abs path>/file.py:function', called as fn(model, cfg, epoch, logger) after each saved checkpoint
+# (the model is wrapped: forward returns the 'two' test feature). '' = off.
+_C.SOLVER.EVAL_HOOK = ''
 # Number of images per batch
 # This is global, so if we have 8 GPUs and IMS_PER_BATCH = 128, each GPU will
 # contain 16 images per batch

@@ -1,0 +1,110 @@
+# v4.18 F1F3p8 recipe on ShipReID-2400 (2026-11-08). Source: vit_sibenik.yml. Changed: MODEL.CLIP_PROXY,
+# INPUT.BG_SWAP, DATALOADER.SAME_CLIP_*, SOLVER (length, EVAL_HOOK), DATASETS.ROOT_DIR, OUTPUT_DIR.
+MODEL:
+  PRETRAIN_CHOICE: 'imagenet'
+  METRIC_LOSS_TYPE: 'triplet'
+  IF_LABELSMOOTH: 'on'
+  IF_WITH_CENTER: 'no'
+  NAME: 'ViT-B-16'
+  STRIDE_SIZE: [16, 16]
+  ID_LOSS_WEIGHT : 0.5
+  PART_ID_LOSS_WEIGHT : 0.5
+  TRIPLET_LOSS_WEIGHT : 1.0
+  PART_TRIPLET_LOSS_WEIGHT : 1.0
+  CLIP_PROXY:
+    # F3 of the v4.18 F1F3p8 recipe (CLIP-ReID values, except WEIGHT). WEIGHT: the CLIP-ReID run had a
+    # weighted proxy term of about 0.77 x its base loss (logs/v4_10_fixes/decisions.jsonl line 20). The
+    # term is a sum over the clips of the batch, and batch 4 has fewer clips than batch 28, so the
+    # weight is set from the smoke test to give the same ratio (see SibenikReID/logs/shipreid_v4_18/).
+    WEIGHT: 3.0   # smoke 2026-11-08, iteration 300, inter forced on: base 14.77, intra + 0.5 x inter = 3.77 -> 0.77 x 14.77 / 3.77
+    CLIP_TABLE: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/crop_meta.csv'
+    TEMP: 0.07
+    MOMENTUM: 0.2
+    INTER_WEIGHT: 0.5
+    HARD_NEG: 50
+    INTER_START_EPOCH: 6
+    REINIT_PERIOD: 5
+    FEATURE: 'test'
+  # SIE_CAMERA left OFF (default False) -- SibenikVesselReID's camid is
+  # the recording-session index (1-5) and every identity is effectively
+  # single-camera (pid = session/clip/track, or a merged group of those), so a
+  # camera embedding would leak identity.
+  # SIE_CAMERA: True
+  # SIE_COE : 1.0
+
+INPUT:
+  SIZE_TRAIN: [256, 256]
+  SIZE_TEST: [256, 256]
+  PROB: 0.5 # random horizontal flip
+  RE_PROB: 0.5 # random erasing
+  PADDING: 10
+  PIXEL_MEAN: [0.5, 0.5, 0.5]
+  PIXEL_STD: [0.5, 0.5, 0.5]
+  BG_SWAP:
+    # F1 of the v4.18 F1F3p8 recipe, the same values as CLIP-ReID/configs/vessel/vit_clipreid_wide_b28_v418_F1F3p8.yml
+    PROB: 0.8
+    KINDS: ['plate', 'plate_photo', 'gauss', 'tile', 'hist', 'adv']
+    KIND_WEIGHTS: [0.25, 0.35, 0.10, 0.10, 0.05, 0.15]
+    MAX_EXACT_SHARE: 0.333
+    ADV_CANDIDATES: 32
+    ADV_KEEP: 4
+    ADV_SCORE: 'own'
+    CROP_META: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/crop_meta.csv'
+    PLATES_NPY_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/plates_npy'
+    MASKS_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/masks'
+    MASK_GATE: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/mask_gate_train.csv'
+    CLASSES: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/vessel_classes/human/classes_v4_8.csv'
+
+DATALOADER:
+  SAMPLER: 'softmax_triplet'
+  NUM_INSTANCE: 2
+  # Same-clip pairs: batch 4 = 2 ids x 2 holds one pair, so a pair batch every second batch
+  # (CLIP-ReID batch 28: 4 of 7 ids in pairs).
+  SAME_CLIP_NEG: True
+  SAME_CLIP_PAIRS: 1
+  SAME_CLIP_EVERY: 2
+  NUM_WORKERS: 8
+
+SOLVER:
+  # Hardware ceiling, not a tuned choice (RTX 3060 Laptop, 6 GB): this model is
+  # a dual global+part ViT-B-16 (two full transformer towers), and batch>=8 OOMs
+  # regardless of dataset size -- only batch 4 (2 ids x 2 instances, the minimum
+  # viable for triplet mining) fits.
+  IMS_PER_BATCH: 4
+  OPTIMIZER_NAME: "Adam"
+  BASE_LR: 0.0000275
+  WARMUP_METHOD: 'linear'
+  WARMUP_ITERS: 10
+  WARMUP_FACTOR: 0.1
+  WEIGHT_DECAY:  0.0001
+  WEIGHT_DECAY_BIAS: 0.0001
+  LARGE_FC_LR: False
+  # dataset_v4_18: 479 train identities / 13,798 crops -> about 3,450 iterations per epoch.
+  # Smoke: 0.224 s per iteration (12.5 min per epoch) + about 10 min per checkpoint (hook 6 min, proxy re-init 2.5 min).
+  # (STEPS at about 58 % and 83 % of the run, the 60 -> [35, 50] ratio). Checkpoint, eval and hook every 5.
+  MAX_EPOCHS: 60
+  CHECKPOINT_PERIOD: 5
+  LOG_PERIOD: 50
+  EVAL_PERIOD: 5
+  BIAS_LR_FACTOR: 2
+  EVAL_HOOK: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/scripts/fix418_f1hook.py:hook'
+
+  STEPS: [35, 50]
+  GAMMA: 0.1
+
+TEST:
+  EVAL: True
+  IMS_PER_BATCH: 48
+  RE_RANKING: False
+  WEIGHT: ''
+  NECK_FEAT: 'before'
+  FEAT_NORM: 'yes'
+
+DATASETS:
+  NAMES: ('SibenikVesselReID')
+  # VAL as val_query and test_query, no TEST crop (cache/train_root/v4_18_ship/README.txt)
+  ROOT_DIR: ('/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/train_root/v4_18_ship')
+OUTPUT_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/model_shipreid2400_v4.18_F1F3p8'
+
+# Run from inside ShipReID-2400/:
+# python train.py --config_file configs/ship/vit_sibenik.yml

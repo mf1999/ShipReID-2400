@@ -4,7 +4,7 @@ from torch.utils.data import DataLoader
 
 from .bases import ImageDataset
 from timm.data.random_erasing import RandomErasing
-from .sampler import RandomIdentitySampler
+from .sampler import RandomIdentitySampler, SameClipIdentitySampler
 from .dukemtmcreid import DukeMTMCreID
 from .market1501 import Market1501
 from .msmt17 import MSMT17
@@ -67,8 +67,31 @@ def make_dataloader(cfg):
 
     dataset = __factory[cfg.DATASETS.NAMES](root=cfg.DATASETS.ROOT_DIR, dataset_dir=cfg.DATASETS.NAMES)
     
+    # F3 clip-aware proxies and same-clip sampler (ported from CLIP-ReID): the clip index goes into
+    # the 4th field of the train tuples (viewid, read only with MODEL.SIE_VIEW). Off = no change.
+    proxy_on = cfg.MODEL.CLIP_PROXY.WEIGHT > 0
+    if proxy_on or cfg.DATALOADER.SAME_CLIP_NEG:
+        from loss import clip_proxy
+        assert cfg.MODEL.CLIP_PROXY.CLIP_TABLE, 'F3 needs MODEL.CLIP_PROXY.CLIP_TABLE'
+        assert not cfg.MODEL.SIE_VIEW and not cfg.MODEL.DIST_TRAIN
+        assert not cfg.DATALOADER.SAME_CLIP_NEG or 'triplet' in cfg.DATALOADER.SAMPLER, \
+            'DATALOADER.SAME_CLIP_NEG needs a triplet sampler (DATALOADER.SAMPLER)'
+        dataset.train, clip_names = clip_proxy.assign_clips(
+            dataset.train, clip_proxy.load_clip_table(cfg.MODEL.CLIP_PROXY.CLIP_TABLE))
+
     train_set = ImageDataset(dataset.train, train_transforms)
+    assert cfg.MODEL.BG_CONSIST.WEIGHT == 0 and not cfg.INPUT.BG_SWAP.PROB_SCHEDULE, 'not ported'
+    if cfg.INPUT.BG_SWAP.PROB > 0:   # F1 background swap; off = no object, no random number
+        from .bg_swap import BgSwap
+        train_set.pre_transform = BgSwap(cfg)
+        train_set.pre_transform.check_coverage([p for p, _, _, _ in dataset.train])
+        train_set.pre_transform.reset_if_fresh(cfg.OUTPUT_DIR)
     train_set_normal = ImageDataset(dataset.train, val_transforms)
+    proxy_data = None
+    if proxy_on:   # proxy tables and the loader that builds the memory (test transform, no shuffle)
+        proxy_data = clip_proxy.make_proxies(dataset.train) + (DataLoader(
+            train_set_normal, batch_size=cfg.TEST.IMS_PER_BATCH, shuffle=False, num_workers=num_workers,
+            collate_fn=train_collate_fn),)
     num_classes = dataset.num_train_pids
     cam_num = dataset.num_train_cams
     view_num = dataset.num_train_vids
@@ -87,9 +110,14 @@ def make_dataloader(cfg):
                 pin_memory=True,
             )
         else:
+            if cfg.DATALOADER.SAME_CLIP_NEG:
+                sampler = SameClipIdentitySampler(dataset.train, cfg.SOLVER.IMS_PER_BATCH, cfg.DATALOADER.NUM_INSTANCE,
+                                                  cfg.DATALOADER.SAME_CLIP_PAIRS, cfg.DATALOADER.SAME_CLIP_EVERY)
+            else:
+                sampler = RandomIdentitySampler(dataset.train, cfg.SOLVER.IMS_PER_BATCH, cfg.DATALOADER.NUM_INSTANCE)
             train_loader = DataLoader(
                 train_set, batch_size=cfg.SOLVER.IMS_PER_BATCH,
-                sampler=RandomIdentitySampler(dataset.train, cfg.SOLVER.IMS_PER_BATCH, cfg.DATALOADER.NUM_INSTANCE),
+                sampler=sampler,
                 num_workers=num_workers, collate_fn=train_collate_fn
             )
     elif cfg.DATALOADER.SAMPLER == 'softmax':
@@ -119,4 +147,5 @@ def make_dataloader(cfg):
         train_set_normal, batch_size=cfg.TEST.IMS_PER_BATCH, shuffle=False, num_workers=num_workers,
         collate_fn=val_collate_fn
     )
+    train_loader.proxy_data = proxy_data   # read by do_train (F3); an attribute keeps the return tuple
     return train_loader, train_loader_normal, val_loader, test_loader, len(dataset.val_query), len(dataset.test_query), num_classes, cam_num, view_num

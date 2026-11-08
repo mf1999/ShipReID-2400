@@ -68,9 +68,11 @@ class BaseImageDataset(BaseDataset):
 
 
 class ImageDataset(Dataset):
-    def __init__(self, dataset, transform=None):
+    def __init__(self, dataset, transform=None, pre_transform=None):
         self.dataset = dataset
         self.transform = transform
+        # Optional callable (PIL image, path) -> PIL image, before `transform` (F1 background swap).
+        self.pre_transform = pre_transform
 
     def __len__(self):
         return len(self.dataset)
@@ -78,6 +80,8 @@ class ImageDataset(Dataset):
     def __getitem__(self, index):
         img_path, pid, camid, trackid = self.dataset[index]
         img = read_image(img_path)
+        if self.pre_transform is not None:
+            img = self.pre_transform(img, img_path)
 
         if self.transform is not None:
             img = self.transform(img)

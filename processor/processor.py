@@ -12,6 +12,57 @@ import numpy as np
 import os.path as osp
 
 
+class TwoFeat(nn.Module):
+    """Eval view of the dual model for the hooks and the proxy memory (ported from CLIP-ReID): the
+    forward returns only the 'two' test feature (global + part), the feature that the Sibenik eval
+    ranks with (SibenikReID/scripts/eval_clean_queries.py, headline branch 'two')."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    def forward(self, x):
+        return self.model(x)[2]
+
+
+def _load_hook(spec):
+    """'<abs path>/file.py:function' -> the function, or None for ''."""
+    if not spec:
+        return None
+    import importlib.util
+    path, fn = spec.rsplit(':', 1)
+    mod_spec = importlib.util.spec_from_file_location('eval_hook_' + os.path.basename(path)[:-3], path)
+    mod = importlib.util.module_from_spec(mod_spec)
+    mod_spec.loader.exec_module(mod)
+    return getattr(mod, fn)
+
+
+def _run_hook(fn, model, cfg, epoch, logger):
+    """Copy of CLIP-ReID processor_clipreid_stage2._run_hook: fn(model, cfg, epoch, logger) in eval
+    mode with the RNG states restored. A failure is logged and written to
+    <OUTPUT_DIR>/HOOK_FAILED_e<epoch>.txt. Training goes on."""
+    import random, traceback
+    states = (random.getstate(), np.random.get_state(), torch.get_rng_state(),
+              torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None)
+    try:
+        model.eval()
+        with torch.no_grad():
+            fn(model, cfg, epoch, logger)
+    except Exception:
+        tb = traceback.format_exc()
+        logger.error('eval hook failed at epoch {}:\n{}'.format(epoch, tb))
+        with open(os.path.join(cfg.OUTPUT_DIR, 'HOOK_FAILED_e{}.txt'.format(epoch)), 'w') as fh:
+            fh.write(tb)
+    finally:
+        random.setstate(states[0])
+        np.random.set_state(states[1])
+        torch.set_rng_state(states[2])
+        if states[3] is not None:
+            torch.cuda.set_rng_state_all(states[3])
+        model.train()
+        torch.cuda.empty_cache()
+
+
 def do_train(cfg,
              model,
              center_criterion,
@@ -55,7 +106,26 @@ def do_train(cfg,
     evaluator = R1_mAP_eval(num_val_query, max_rank=50, feat_norm=cfg.TEST.FEAT_NORM)
     test_evaluator = R1_mAP_eval(num_test_query, max_rank=50, feat_norm=cfg.TEST.FEAT_NORM)
     scaler = amp.GradScaler('cuda')
-    
+
+    # Ported from CLIP-ReID (v4.18 F1F3p8 recipe). Both are off by default.
+    eval_hook = _load_hook(cfg.SOLVER.EVAL_HOOK)
+    two_feat_model = TwoFeat(model)
+    proxy_w = cfg.MODEL.CLIP_PROXY.WEIGHT
+    if proxy_w > 0:
+        from loss.clip_proxy import ProxyMemory
+        proxy_pid, proxy_clip, proxy_map, _, _, proxy_loader = train_loader.proxy_data
+        proxies = ProxyMemory(cfg, proxy_pid, proxy_clip, proxy_map, device)
+        # share of the samples whose clip has two or more proxies (the intra loss is 0 for the rest)
+        multi_clip = torch.bincount(proxies.proxy_clip)[proxies.proxy_clip] >= 2
+        intra_meter, inter_meter, active_meter = AverageMeter(), AverageMeter(), AverageMeter()
+
+    def proxy_log():   # the two proxy losses (unweighted) and the base loss, '' when the proxies are off
+        if proxy_w <= 0:
+            return ''
+        return ", base: {:.3f}, proxy_intra: {:.3f}, proxy_inter: {:.3f}, intra_active: {:.2f}".format(
+            base_meter.avg, intra_meter.avg, inter_meter.avg, active_meter.avg)
+    base_meter = AverageMeter()
+
     # train
     import time
     from datetime import timedelta
@@ -82,6 +152,13 @@ def do_train(cfg,
         acc_meter.reset()
         evaluator.reset()
         test_evaluator.reset()
+        base_meter.reset()
+        if proxy_w > 0:
+            if epoch == start_epoch or (epoch - 1) % proxies.period == 0:
+                proxies.init(two_feat_model, proxy_loader, logger)
+            intra_meter.reset()
+            inter_meter.reset()
+            active_meter.reset()
 
         model.train()
 
@@ -90,6 +167,7 @@ def do_train(cfg,
             optimizer_center.zero_grad()
             img = img.to(device)
             target = vid.to(device)
+            proxy_clips = target_view.to(device) if proxy_w > 0 else None   # clip index, see make_dataloader
             if cfg.MODEL.SIE_CAMERA:
                 target_cam = target_cam.to(device)
             else: 
@@ -101,8 +179,20 @@ def do_train(cfg,
             with amp.autocast('cuda', enabled=True):
                 score, part_score, feat, part_feat, part_features = model(img, cam_label=target_cam, view_label=target_view)
                 loss, (ID_LOSS, PART_ID_LOSS, TRI_LOSS, PART_TRI_LOSS, TOKEN_CONTRAST_LOSS) = loss_fn(score, part_score, feat, part_feat, part_features, target, target_cam, M=M)
+            base_meter.update(loss.item(), img.shape[0])
+            if proxy_w > 0:
+                # memory feature = the 'two' test feature (TEST.NECK_FEAT 'before'): cat(global + part, proj + part proj)
+                proxy_f = proxies.feature_of([None, feat[1] + part_feat[1], feat[2] + part_feat[2]])
+                proxy_p = proxies.proxy_of(target, proxy_clips)
+                l_intra, l_inter = proxies.losses(proxy_f, proxy_p, epoch)
+                loss = loss + proxy_w * (l_intra + proxies.inter_weight * l_inter)
 
             scaler.scale(loss).backward()
+            if proxy_w > 0:   # after the backward pass, as CAP updates in its backward
+                proxies.update(proxy_f, proxy_p)
+                intra_meter.update(l_intra.item(), img.shape[0])
+                inter_meter.update(l_inter.item(), img.shape[0])
+                active_meter.update(multi_clip[proxy_p].float().mean().item(), img.shape[0])
 
             scaler.step(optimizer)
             scaler.update()
@@ -129,7 +219,7 @@ def do_train(cfg,
             if (n_iter + 1) % log_period == 0:
                 logger.info("Epoch[{}] Iteration[{}/{}] Loss: {:.3f}, Acc: {:.3f}, Base Lr: {:.2e}"
                             .format(epoch, (n_iter + 1), len(train_loader),
-                                    loss_meter.avg, acc_meter.avg, scheduler.get_lr()[0]))
+                                    loss_meter.avg, acc_meter.avg, scheduler.get_lr()[0]) + proxy_log())
 
         scheduler.step()
         end_time = time.time()
@@ -155,6 +245,8 @@ def do_train(cfg,
             else:
                 torch.save(model.state_dict(),
                            os.path.join(cfg.OUTPUT_DIR, cfg.MODEL.NAME + '_{}.pth'.format(epoch)))
+                if eval_hook is not None:
+                    _run_hook(eval_hook, two_feat_model, cfg, epoch, logger)
 
         if epoch % eval_period == 0:
             if cfg.MODEL.DIST_TRAIN:
