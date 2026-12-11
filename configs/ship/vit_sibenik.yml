@@ -44,8 +44,8 @@ SOLVER:
   WEIGHT_DECAY:  0.0001
   WEIGHT_DECAY_BIAS: 0.0001
   LARGE_FC_LR: False
-  # Actual scale of the 2026-09-04 run: 1,241 train identities / 30,290 train
-  # crops -> 7,289 iters/epoch @ ~28 min/epoch, 30 epochs in ~17.8 h.
+  # Cost at 1,241 train identities / 30,290 train crops (a larger set than dataset_v1.0):
+  # 7,289 iters/epoch @ ~28 min/epoch, 30 epochs in ~17.8 h.
   # CHECKPOINT_PERIOD/EVAL_PERIOD 5 keep a long run checkable while it runs;
   # only the final checkpoint is kept afterwards (see SibenikReID/README.md).
   MAX_EPOCHS: 30
@@ -67,8 +67,10 @@ TEST:
 
 DATASETS:
   NAMES: ('SibenikVesselReID')
-  # SibenikReID/ in the AnalizaDinamicnihScena repo; the dataset itself is its
-  # dataset/ subdir. See SibenikReID/README.md.
+  # The loader reads <ROOT_DIR>/dataset/, and SibenikReID/ has no dataset/ folder: no script of the
+  # repo uses this config (retrain_shipreid.sh copies vit_sibenik_bgswap.yml). To run it, set
+  # DATASETS.ROOT_DIR on the CLI to a training root, for example SibenikReID/cache/train_root/shipreid2400.
+  # See SibenikReID/README.md.
   ROOT_DIR: ('/home/matej/github/AnalizaDinamicnihScena/SibenikReID')
 OUTPUT_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/model'
 

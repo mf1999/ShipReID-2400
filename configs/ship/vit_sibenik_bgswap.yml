@@ -12,11 +12,11 @@ MODEL:
   TRIPLET_LOSS_WEIGHT : 1.0
   PART_TRIPLET_LOSS_WEIGHT : 1.0
   CLIP_PROXY:
-    # F3 of the bgswap recipe (CLIP-ReID values, except WEIGHT). WEIGHT: the CLIP-ReID run had a
+    # Clip-aware proxies of the bgswap recipe (CLIP-ReID values, except WEIGHT). WEIGHT: the CLIP-ReID run had a
     # weighted proxy term of about 0.77 x its base loss. The term is a sum over the clips of the batch,
     # and batch 4 has fewer clips than batch 28, so the weight is set from a smoke test to give the
     # same ratio.
-    WEIGHT: 3.0   # smoke 2026-11-08, iteration 300, inter forced on: base 14.77, intra + 0.5 x inter = 3.77 -> 0.77 x 14.77 / 3.77
+    WEIGHT: 3.0   # smoke test, iteration 300, inter forced on: base 14.77, intra + 0.5 x inter = 3.77 -> 0.77 x 14.77 / 3.77
     CLIP_TABLE: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/crop_meta.csv'
     TEMP: 0.07
     MOMENTUM: 0.2
@@ -41,7 +41,7 @@ INPUT:
   PIXEL_MEAN: [0.5, 0.5, 0.5]
   PIXEL_STD: [0.5, 0.5, 0.5]
   BG_SWAP:
-    # F1 of the bgswap recipe, the same values as CLIP-ReID/configs/vessel/vit_clipreid_wide_b28_bgswap.yml
+    # Background swap of the bgswap recipe, the same values as CLIP-ReID/configs/vessel/vit_clipreid_wide_b28_bgswap.yml
     PROB: 0.8
     KINDS: ['plate', 'plate_photo', 'gauss', 'tile', 'hist', 'adv']
     KIND_WEIGHTS: [0.25, 0.35, 0.10, 0.10, 0.05, 0.15]
@@ -106,5 +106,5 @@ DATASETS:
   ROOT_DIR: ('/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/train_root/shipreid2400')
 OUTPUT_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/model_shipreid2400_bgswap'
 
-# Run from inside ShipReID-2400/:
-# python train.py --config_file configs/ship/vit_sibenik.yml
+# Start a run with:
+# bash SibenikReID/scripts/retrain_shipreid.sh
