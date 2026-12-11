@@ -136,11 +136,6 @@ class VesselReID(ShipReID2400):
         return dataset
 
 
-class VesselReIDSmoke(VesselReID):
-    """10-vessel smoke-test subset of VesselReID."""
-    dataset_dir = 'VesselReID-smoke'
-
-
 class SibenikVesselReID(VesselReID):
     """Šibenik harbour vessel ReID dataset of SibenikReID/ (see SibenikReID/README.md). Same four-folder layout as
     VesselReID; camid is the recording session index (1-5). Set
@@ -161,7 +156,7 @@ class SibenikVesselReID(VesselReID):
     (val_query, test_query) and gallery disjoint camids (query -> 0,
     gallery -> 1) so the same-camera removal never fires. Train keeps its real
     session camid (unused unless SIE_CAMERA is on -- which must stay OFF here,
-    see configs/ship/vit_sibenik.yml).
+    see configs/ship/vit_sibenik_bgswap.yml).
     """
     dataset_dir = 'dataset'
 
