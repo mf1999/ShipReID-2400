@@ -26,7 +26,7 @@ class TwoFeat(nn.Module):
 
 
 def _load_hook(spec):
-    """'<abs path>/file.py:function' -> the function, or None for ''."""
+    """'<path>/file.py:function' -> the function, or None for ''. A relative path starts at the working folder."""
     if not spec:
         return None
     import importlib.util

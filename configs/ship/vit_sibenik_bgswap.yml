@@ -1,5 +1,6 @@
 # The bgswap recipe of the retrain chain on ShipReID-2400. Its own parts: MODEL.CLIP_PROXY,
 # INPUT.BG_SWAP, DATALOADER.SAME_CLIP_*, SOLVER (length, EVAL_HOOK), DATASETS.ROOT_DIR, OUTPUT_DIR.
+# Each path of this file is relative to the folder of this fork (the train scripts start there).
 MODEL:
   PRETRAIN_CHOICE: 'imagenet'
   METRIC_LOSS_TYPE: 'triplet'
@@ -17,7 +18,7 @@ MODEL:
     # and batch 4 has fewer clips than batch 28, so the weight is set from a smoke test to give the
     # same ratio.
     WEIGHT: 3.0   # smoke test, iteration 300, inter forced on: base 14.77, intra + 0.5 x inter = 3.77 -> 0.77 x 14.77 / 3.77
-    CLIP_TABLE: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/crop_meta.csv'
+    CLIP_TABLE: '../SibenikReID/cache/retrain_inputs/crop_meta.csv'
     TEMP: 0.07
     MOMENTUM: 0.2
     INTER_WEIGHT: 0.5
@@ -49,11 +50,11 @@ INPUT:
     ADV_CANDIDATES: 32
     ADV_KEEP: 4
     ADV_SCORE: 'own'
-    CROP_META: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/crop_meta.csv'
-    PLATES_NPY_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/plates_npy'
-    MASKS_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/masks'
-    MASK_GATE: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/mask_gate_train.csv'
-    CLASSES: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/vessel_classes/vessel_classes.csv'
+    CROP_META: '../SibenikReID/cache/retrain_inputs/crop_meta.csv'
+    PLATES_NPY_DIR: '../SibenikReID/cache/retrain_inputs/plates_npy'
+    MASKS_DIR: '../SibenikReID/cache/retrain_inputs/masks'
+    MASK_GATE: '../SibenikReID/cache/retrain_inputs/mask_gate_train.csv'
+    CLASSES: '../SibenikReID/vessel_classes/vessel_classes.csv'
 
 DATALOADER:
   SAMPLER: 'softmax_triplet'
@@ -87,7 +88,7 @@ SOLVER:
   LOG_PERIOD: 50
   EVAL_PERIOD: 5
   BIAS_LR_FACTOR: 2
-  EVAL_HOOK: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/scripts/retrain_hook_bgswap.py:hook'
+  EVAL_HOOK: '../SibenikReID/scripts/retrain_hook_bgswap.py:hook'
 
   STEPS: [35, 50]
   GAMMA: 0.1
@@ -103,8 +104,8 @@ TEST:
 DATASETS:
   NAMES: ('SibenikVesselReID')
   # VAL as val_query and test_query, no TEST crop (cache/train_root/shipreid2400/README.txt)
-  ROOT_DIR: ('/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/train_root/shipreid2400')
-OUTPUT_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/model_shipreid2400_bgswap'
+  ROOT_DIR: ('../SibenikReID/cache/train_root/shipreid2400')
+OUTPUT_DIR: '../SibenikReID/model_shipreid2400_bgswap'
 
 # Start a run with:
 # bash SibenikReID/scripts/retrain_shipreid.sh
