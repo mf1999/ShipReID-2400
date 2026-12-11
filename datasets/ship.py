@@ -145,9 +145,9 @@ class SibenikVesselReID(VesselReID):
     """Šibenik harbour vessel ReID dataset of SibenikReID/ (see SibenikReID/README.md). Same four-folder layout as
     VesselReID; camid is the recording session index (1-5). Set
     DATASETS.NAMES = ('SibenikVesselReID') and DATASETS.ROOT_DIR to the
-    SibenikReID/ directory in the AnalizaDinamicnihScena repo -- the dataset
-    itself is SibenikReID/dataset/, and everything that produced it (scripts,
-    logs, model, caches, README) sits beside it.
+    training root SibenikReID/cache/train_root/shipreid2400 of the
+    AnalizaDinamicnihScena repo. It holds dataset/ and is built by
+    SibenikReID/scripts/retrain_train_root.py.
 
     Single-camera caveat / eval protocol
     ------------------------------------
