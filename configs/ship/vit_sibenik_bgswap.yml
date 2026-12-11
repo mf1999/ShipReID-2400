@@ -1,4 +1,4 @@
-# The bgswap recipe of the retrain chain on ShipReID-2400. Changed against the ShipReID-2400 base recipe: MODEL.CLIP_PROXY,
+# The bgswap recipe of the retrain chain on ShipReID-2400. Its own parts: MODEL.CLIP_PROXY,
 # INPUT.BG_SWAP, DATALOADER.SAME_CLIP_*, SOLVER (length, EVAL_HOOK), DATASETS.ROOT_DIR, OUTPUT_DIR.
 MODEL:
   PRETRAIN_CHOICE: 'imagenet'
