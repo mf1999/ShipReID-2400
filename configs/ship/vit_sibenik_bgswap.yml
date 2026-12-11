@@ -1,4 +1,4 @@
-# v4.18 F1F3p8 recipe on ShipReID-2400 (2026-11-08). Source: vit_sibenik.yml. Changed: MODEL.CLIP_PROXY,
+# The bgswap recipe of the retrain chain on ShipReID-2400. Source: vit_sibenik.yml. Changed: MODEL.CLIP_PROXY,
 # INPUT.BG_SWAP, DATALOADER.SAME_CLIP_*, SOLVER (length, EVAL_HOOK), DATASETS.ROOT_DIR, OUTPUT_DIR.
 MODEL:
   PRETRAIN_CHOICE: 'imagenet'
@@ -12,12 +12,12 @@ MODEL:
   TRIPLET_LOSS_WEIGHT : 1.0
   PART_TRIPLET_LOSS_WEIGHT : 1.0
   CLIP_PROXY:
-    # F3 of the v4.18 F1F3p8 recipe (CLIP-ReID values, except WEIGHT). WEIGHT: the CLIP-ReID run had a
-    # weighted proxy term of about 0.77 x its base loss (logs/v4_10_fixes/decisions.jsonl line 20). The
-    # term is a sum over the clips of the batch, and batch 4 has fewer clips than batch 28, so the
-    # weight is set from the smoke test to give the same ratio (see SibenikReID/logs/shipreid_v4_18/).
+    # F3 of the bgswap recipe (CLIP-ReID values, except WEIGHT). WEIGHT: the CLIP-ReID run had a
+    # weighted proxy term of about 0.77 x its base loss. The term is a sum over the clips of the batch,
+    # and batch 4 has fewer clips than batch 28, so the weight is set from a smoke test to give the
+    # same ratio.
     WEIGHT: 3.0   # smoke 2026-11-08, iteration 300, inter forced on: base 14.77, intra + 0.5 x inter = 3.77 -> 0.77 x 14.77 / 3.77
-    CLIP_TABLE: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/crop_meta.csv'
+    CLIP_TABLE: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/crop_meta.csv'
     TEMP: 0.07
     MOMENTUM: 0.2
     INTER_WEIGHT: 0.5
@@ -41,7 +41,7 @@ INPUT:
   PIXEL_MEAN: [0.5, 0.5, 0.5]
   PIXEL_STD: [0.5, 0.5, 0.5]
   BG_SWAP:
-    # F1 of the v4.18 F1F3p8 recipe, the same values as CLIP-ReID/configs/vessel/vit_clipreid_wide_b28_v418_F1F3p8.yml
+    # F1 of the bgswap recipe, the same values as CLIP-ReID/configs/vessel/vit_clipreid_wide_b28_bgswap.yml
     PROB: 0.8
     KINDS: ['plate', 'plate_photo', 'gauss', 'tile', 'hist', 'adv']
     KIND_WEIGHTS: [0.25, 0.35, 0.10, 0.10, 0.05, 0.15]
@@ -49,11 +49,11 @@ INPUT:
     ADV_CANDIDATES: 32
     ADV_KEEP: 4
     ADV_SCORE: 'own'
-    CROP_META: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/crop_meta.csv'
-    PLATES_NPY_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/plates_npy'
-    MASKS_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/masks'
-    MASK_GATE: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/shortcut_train_v418/mask_gate_train.csv'
-    CLASSES: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/vessel_classes/human/classes_v4_8.csv'
+    CROP_META: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/crop_meta.csv'
+    PLATES_NPY_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/plates_npy'
+    MASKS_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/masks'
+    MASK_GATE: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/retrain_inputs/mask_gate_train.csv'
+    CLASSES: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/vessel_classes/vessel_classes.csv'
 
 DATALOADER:
   SAMPLER: 'softmax_triplet'
@@ -79,7 +79,7 @@ SOLVER:
   WEIGHT_DECAY:  0.0001
   WEIGHT_DECAY_BIAS: 0.0001
   LARGE_FC_LR: False
-  # dataset_v4_18: 479 train identities / 13,798 crops -> about 3,450 iterations per epoch.
+  # dataset_v1.0: 479 train identities / 13,798 crops -> about 3,450 iterations per epoch.
   # Smoke: 0.224 s per iteration (12.5 min per epoch) + about 10 min per checkpoint (hook 6 min, proxy re-init 2.5 min).
   # (STEPS at about 58 % and 83 % of the run, the 60 -> [35, 50] ratio). Checkpoint, eval and hook every 5.
   MAX_EPOCHS: 60
@@ -87,7 +87,7 @@ SOLVER:
   LOG_PERIOD: 50
   EVAL_PERIOD: 5
   BIAS_LR_FACTOR: 2
-  EVAL_HOOK: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/scripts/fix418_f1hook.py:hook'
+  EVAL_HOOK: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/scripts/retrain_hook_bgswap.py:hook'
 
   STEPS: [35, 50]
   GAMMA: 0.1
@@ -102,9 +102,9 @@ TEST:
 
 DATASETS:
   NAMES: ('SibenikVesselReID')
-  # VAL as val_query and test_query, no TEST crop (cache/train_root/v4_18_ship/README.txt)
-  ROOT_DIR: ('/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/train_root/v4_18_ship')
-OUTPUT_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/model_shipreid2400_v4.18_F1F3p8'
+  # VAL as val_query and test_query, no TEST crop (cache/train_root/shipreid2400/README.txt)
+  ROOT_DIR: ('/home/matej/github/AnalizaDinamicnihScena/SibenikReID/cache/train_root/shipreid2400')
+OUTPUT_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/model_shipreid2400_bgswap'
 
 # Run from inside ShipReID-2400/:
 # python train.py --config_file configs/ship/vit_sibenik.yml

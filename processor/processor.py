@@ -15,7 +15,7 @@ import os.path as osp
 class TwoFeat(nn.Module):
     """Eval view of the dual model for the hooks and the proxy memory (ported from CLIP-ReID): the
     forward returns only the 'two' test feature (global + part), the feature that the Sibenik eval
-    ranks with (SibenikReID/scripts/eval_clean_queries.py, headline branch 'two')."""
+    ranks with (headline branch 'two')."""
 
     def __init__(self, model):
         super().__init__()
@@ -107,7 +107,7 @@ def do_train(cfg,
     test_evaluator = R1_mAP_eval(num_test_query, max_rank=50, feat_norm=cfg.TEST.FEAT_NORM)
     scaler = amp.GradScaler('cuda')
 
-    # Ported from CLIP-ReID (v4.18 F1F3p8 recipe). Both are off by default.
+    # Ported from CLIP-ReID (the bgswap recipe). Both are off by default.
     eval_hook = _load_hook(cfg.SOLVER.EVAL_HOOK)
     two_feat_model = TwoFeat(model)
     proxy_w = cfg.MODEL.CLIP_PROXY.WEIGHT

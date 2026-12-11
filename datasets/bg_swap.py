@@ -1,4 +1,4 @@
-"""F1 of the v4.10 run: background swap of the training crops (INPUT.BG_SWAP.*, default off).
+"""F1: background swap of the training crops (INPUT.BG_SWAP.*, default off).
 
 With probability PROB the vessel of a crop (SAM 2 mask) goes onto a new background, before
 T.Resize. The idea is online background replacement of Tian et al., CVPR 2018, "Eliminating
@@ -7,10 +7,10 @@ I_out = I_in * M + R * (1 - M), p = 0.5. That paper has no published code, so th
 own implementation. Sources of the parts:
 
 * The composite, the feather and the fill of never-seen plate pixels are the rules of
-  SibenikReID/scripts/shortcut_arms.py (alpha_of, composite, plate_region; the evaluation arms
+  SibenikReID/scripts/bg_shortcut_arms_lib.py (alpha_of, composite, plate_region; the evaluation arms
   MS, MR and X use them). alpha_of and composite are copied in this file, so that the submodule
-  does not import from the parent repo. fix410_bgswap_check.py checks that the copies give the
-  same pixels as shortcut_arms.
+  does not import from the parent repo. The copies must give the same pixels as
+  bg_shortcut_arms_lib.
 * Kind "tile": the ONLY-BG-T construction of Xiao et al., ICLR 2021 (arXiv 2006.09994),
   Appendix A: the largest rectangular strip (horizontal or vertical) outside the bounding box is
   tiled over the whole image. The repo MadryLab/backgrounds_challenge has no code for it.
@@ -18,7 +18,7 @@ own implementation. Sources of the parts:
   tools/model_utils.py::adv_bgs_eval_model (lines 118-162; line 142 composes
   inp * (1 - mask) + mask * bg, lines 159-161 take a foreground as vulnerable when any
   background changes the prediction). We mine the table offline at each checkpoint
-  (SibenikReID/scripts/fix410_f1hook.py) instead of the full search for each sample.
+  (SibenikReID/scripts/retrain_hook_bgswap.py) instead of the full search for each sample.
 
 Kinds (weights KIND_WEIGHTS):
   plate        real plate of another TRAIN clip at the box of the crop, no change
@@ -34,9 +34,9 @@ Default off. With PROB <= 0 the transform returns the image before it calls any 
 generator, and make_dataloader does not even create it. Random numbers in the workers come
 from a numpy Generator seeded with torch.initial_seed() of the worker, per process.
 
-v4.11 run: prob_for_epoch() gives the probability of a swap-probability curriculum (INPUT.BG_SWAP.PROB_SCHEDULE).
+prob_for_epoch() gives the probability of a swap-probability curriculum (INPUT.BG_SWAP.PROB_SCHEDULE).
 swap_forced() swaps with probability 1 for view 2 of the consistency loss (MODEL.BG_CONSIST, datasets/two_view.py).
-With the schedule off and BG_CONSIST.WEIGHT 0, the code path and the random numbers are those of v4.10.
+With the schedule off and BG_CONSIST.WEIGHT 0, the code path and the random numbers are those of the plain swap.
 
 Statistics: each sample appends one line to <stats dir>/<base seed>_<worker>.log (a new set of
 workers for each epoch). aggregate_stats() sums these lines to one JSON line for each epoch.
@@ -53,18 +53,18 @@ from PIL import Image
 FEATHER_SIGMA = 1.0
 CIRC_KINDS = ("plate", "plate_photo")
 TILE_MIN = 8
-JPEG_QUALITY = 95   # shortcut_common.JPEG_QUALITY
+JPEG_QUALITY = 95   # bg_shortcut_lib.JPEG_QUALITY
 
 
-# ── the evaluation rules of shortcut_arms.py (copied) ────────────────────────
+# ── the evaluation rules of bg_shortcut_arms_lib.py (copied) ─────────────────
 def alpha_of(mask, sigma=FEATHER_SIGMA):
-    """Feathered alpha in [0, 1] (H x W x 1) of a 0/255 mask. shortcut_arms.alpha_of."""
+    """Feathered alpha in [0, 1] (H x W x 1) of a 0/255 mask. bg_shortcut_arms_lib.alpha_of."""
     a = cv2.GaussianBlur(mask.astype(np.float32) / 255.0, (0, 0), sigma)
     return np.clip(a, 0, 1)[..., None]
 
 
 def composite(fg, bg, alpha):
-    """shortcut_arms.composite: alpha * fg + (1 - alpha) * bg, rounded to uint8."""
+    """bg_shortcut_arms_lib.composite: alpha * fg + (1 - alpha) * bg, rounded to uint8."""
     return np.clip(alpha * fg.astype(np.float32) + (1 - alpha) * bg.astype(np.float32) + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -105,7 +105,7 @@ class BgSwap:
                 self.mask_ok = {r['key'] for r in csv.DictReader(fh) if _truthy(r['mask_ok'])}
         doc = json.loads((Path(c.PLATES_NPY_DIR) / 'donors.json').read_text())
         assert doc['complete'] or c.ALLOW_PARTIAL, \
-            '{} donor clips are still pending (run fix410_f1_plates_npy.py)'.format(doc['n_pending'])
+            '{} donor clips are still pending (run retrain_plates_npy.py)'.format(doc['n_pending'])
         self.plates_dir = Path(c.PLATES_NPY_DIR)
         self.donors = sorted(doc['clips'])
         self.donor_session = {d: doc['clips'][d]['session'] for d in self.donors}
@@ -174,7 +174,7 @@ class BgSwap:
         return np.array(self._arr(donor, what)[y1:y2, x1:x2])
 
     def _donor_ok(self, donor, box):
-        """The donor rule of shortcut_arms: at most MAX_UNSEEN never-seen plate pixels at the box."""
+        """The donor rule of bg_shortcut_arms_lib: at most MAX_UNSEEN never-seen plate pixels at the box."""
         x1, y1, x2, y2 = box
         a = self._arr(donor, 'plate')
         if x2 > a.shape[1] or y2 > a.shape[0]:
@@ -332,7 +332,7 @@ class BgSwap:
                 lit = True
         self.last_flip = flipped
         out = composite(fg, bg, alpha_of(mask, c.FEATHER_SIGMA))
-        # The evaluation arms are JPEG-coded (shortcut_arms.write_arm, quality shortcut_common.JPEG_QUALITY),
+        # The evaluation arms are JPEG-coded (bg_shortcut_arms_lib, quality bg_shortcut_lib.JPEG_QUALITY),
         # so a swapped training crop must be too: no clean-texture cue.
         out = cv2.imdecode(cv2.imencode('.jpg', out, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])[1], cv2.IMREAD_COLOR)
         other = self.donor_session[donor] != session

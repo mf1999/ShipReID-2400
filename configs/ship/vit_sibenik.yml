@@ -68,10 +68,7 @@ TEST:
 DATASETS:
   NAMES: ('SibenikVesselReID')
   # SibenikReID/ in the AnalizaDinamicnihScena repo; the dataset itself is its
-  # dataset/ subdir. Built by SibenikReID/scripts/run_full_pipeline.sh, which
-  # chains build_dataset.py --purity balanced, build_test_split.py (TEST from
-  # MOT GT) and dedup_identities.py (within-clip merge pass). See
-  # SibenikReID/README.md.
+  # dataset/ subdir. See SibenikReID/README.md.
   ROOT_DIR: ('/home/matej/github/AnalizaDinamicnihScena/SibenikReID')
 OUTPUT_DIR: '/home/matej/github/AnalizaDinamicnihScena/SibenikReID/model'
 

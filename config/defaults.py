@@ -73,15 +73,15 @@ _C.MODEL.SIE_VIEW = False
 # -----------------------------------------------------------------------------
 # INPUT
 # -----------------------------------------------------------------------------
-# Ported from CLIP-ReID (v4.18 F1F3p8 recipe, ShipReID-2400 run of 2026-11-08). Default off.
-# Clip-aware proxies (F3 of the v4.10 run; train_clipreid.py only). Port of CAP, Wang et al.,
+# Ported from CLIP-ReID (the bgswap recipe of SibenikReID/). Default off.
+# Clip-aware proxies (F3; train_clipreid.py only). Port of CAP, Wang et al.,
 # AAAI 2021 (loss/clip_proxy.py). The clip is the camera, the train identity is the cluster,
 # a proxy is one (identity, clip) pair. Off by default: WEIGHT 0 builds no memory and makes no
 # extra pass. The clip table is also needed by DATALOADER.SAME_CLIP_NEG.
 _C.MODEL.CLIP_PROXY = CN()
 # Weight of (intra loss + INTER_WEIGHT * inter loss) in the stage-2 loss (0 = off)
 _C.MODEL.CLIP_PROXY.WEIGHT = 0.0
-# CSV with the columns key (file name stem), session, clip (SibenikReID/cache/shortcut_train/crop_meta.csv)
+# CSV with the columns key (file name stem), session, clip (SibenikReID/cache/retrain_inputs/crop_meta.csv)
 _C.MODEL.CLIP_PROXY.CLIP_TABLE = ''
 # Temperature (CAP inv_beta, train_cap.py line 317)
 _C.MODEL.CLIP_PROXY.TEMP = 0.07
@@ -99,7 +99,7 @@ _C.MODEL.CLIP_PROXY.REINIT_PERIOD = 10
 _C.MODEL.CLIP_PROXY.FEATURE = 'test'
 
 
-# Consistency loss between a clean view and a background-swapped view (v4.11 run; train_clipreid.py
+# Consistency loss between a clean view and a background-swapped view (train_clipreid.py
 # only; port of the Jensen-Shannon loss of AugMix, loss/bg_consist.py). Off by default: WEIGHT 0
 # makes no second view, no extra forward pass, and the loader returns the old tuple.
 # With WEIGHT > 0 the swap runs in view 2 only (probability 1, the kinds of INPUT.BG_SWAP).
@@ -124,7 +124,7 @@ _C.INPUT.PIXEL_STD = [0.229, 0.224, 0.225]
 _C.INPUT.PADDING = 10
 
 
-# F1 background swap (v4.10, train_clipreid.py stage 2 only; datasets/bg_swap.py). PROB 0 = off:
+# F1 background swap (train_clipreid.py stage 2 only; datasets/bg_swap.py). PROB 0 = off:
 # no object is created and no random number is drawn.
 _C.INPUT.BG_SWAP = CN()
 _C.INPUT.BG_SWAP.PROB = 0.0                 # Tian et al. 2018 p; 0.5 in the F1 arm
@@ -146,19 +146,19 @@ _C.INPUT.BG_SWAP.FG_FLIP_PROB = 0.5         # flip of the vessel and its mask, i
 _C.INPUT.BG_SWAP.FG_LIGHT_PROB = 0.5
 _C.INPUT.BG_SWAP.FG_GAIN = [0.80, 1.25]
 _C.INPUT.BG_SWAP.FG_TEMP = [0.90, 1.10]
-_C.INPUT.BG_SWAP.ADV_CANDIDATES = 32        # read by SibenikReID/scripts/fix410_f1hook.py
+_C.INPUT.BG_SWAP.ADV_CANDIDATES = 32        # read by SibenikReID/scripts/retrain_hook_bgswap.py
 _C.INPUT.BG_SWAP.ADV_KEEP = 4
 _C.INPUT.BG_SWAP.ADV_SCORE = 'own'          # 'own' (lowest cosine to own centroid) | 'other' (highest to another)
 _C.INPUT.BG_SWAP.ADV_CLEAN = 4              # clean crops of each identity for its centroid
-_C.INPUT.BG_SWAP.CROP_META = ''             # SibenikReID/cache/shortcut_train/crop_meta.csv
-_C.INPUT.BG_SWAP.PLATES_NPY_DIR = ''        # SibenikReID/cache/shortcut_train/plates_npy (+ donors.json)
-_C.INPUT.BG_SWAP.MASKS_DIR = ''             # SibenikReID/cache/shortcut_train/masks
+_C.INPUT.BG_SWAP.CROP_META = ''             # SibenikReID/cache/retrain_inputs/crop_meta.csv
+_C.INPUT.BG_SWAP.PLATES_NPY_DIR = ''        # SibenikReID/cache/retrain_inputs/plates_npy (+ donors.json)
+_C.INPUT.BG_SWAP.MASKS_DIR = ''             # SibenikReID/cache/retrain_inputs/masks
 _C.INPUT.BG_SWAP.MASK_GATE = ''             # mask_gate_train.csv (columns key, mask_ok); '' = every mask file is valid
 _C.INPUT.BG_SWAP.ADV_DIR = ''               # '' = <OUTPUT_DIR>/bg_adv
 _C.INPUT.BG_SWAP.STATS_DIR = ''             # '' = <OUTPUT_DIR>/bg_swap_stats
-_C.INPUT.BG_SWAP.CLASSES = ''               # classes_v4_8.csv, for the swap rate by vessel type
+_C.INPUT.BG_SWAP.CLASSES = ''               # vessel_classes.csv, for the swap rate by vessel type
 _C.INPUT.BG_SWAP.ALLOW_PARTIAL = False      # True = donors.json may be incomplete (tests only)
-# v4.11 run: swap-probability curriculum. '' = off, the constant PROB for every epoch.
+# Swap-probability curriculum. '' = off, the constant PROB for every epoch.
 # 'linear' = PROB up to epoch PROB_EPOCHS[0], then a linear fall to PROB_END at epoch PROB_EPOCHS[1]
 # (1-based), then PROB_END. The processor sets the probability on the dataset object in the main
 # process before each epoch. The loader has no persistent workers, so each epoch forks new workers.

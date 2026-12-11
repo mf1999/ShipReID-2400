@@ -142,8 +142,7 @@ class VesselReIDSmoke(VesselReID):
 
 
 class SibenikVesselReID(VesselReID):
-    """Šibenik harbour vessel ReID dataset built by
-    SibenikReID/scripts/build_dataset.py. Same four-folder layout as
+    """Šibenik harbour vessel ReID dataset of SibenikReID/ (see SibenikReID/README.md). Same four-folder layout as
     VesselReID; camid is the recording session index (1-5). Set
     DATASETS.NAMES = ('SibenikVesselReID') and DATASETS.ROOT_DIR to the
     SibenikReID/ directory in the AnalizaDinamicnihScena repo -- the dataset

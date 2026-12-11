@@ -1,4 +1,4 @@
-"""Clip-aware proxies for CLIP-ReID stage 2 (F3 of the v4.10 run).
+"""Clip-aware proxies for CLIP-ReID stage 2 (F3).
 
 Port of the camera-aware proxy memory and the intra- and inter-camera losses of
 CAP, Wang, Lai, Huang, Gong, Hua, "Camera-aware Proxies for Unsupervised Person
